@@ -1,0 +1,174 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+enum Role {
+  DOCTOR
+  SUPERADMIN
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  DONE
+}
+
+model User {
+  id          String   @id @default(uuid()) @map("id") @db.Uuid
+  firstName   String   @map("first_name")
+  lastName    String   @map("last_name")
+  email       String   @unique @map("email")
+  phone       String?  @map("phone") // nullable now
+  password    String   @map("password") // hashed password stored here
+  role        Role     @map("role")
+  createdDate DateTime @default(now()) @map("created_date")
+  updatedDate DateTime @updatedAt @map("updated_date")
+
+  refreshTokens RefreshToken[]
+  clinics       ClinicUser[]
+  appointments  Appointment[]
+
+  doctorAvailabilities DoctorWeeklyAvailability[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id          String   @id @default(uuid()) @db.Uuid
+  token       String   @unique
+  userId      String   @map("user_id") @db.Uuid
+  expiresAt   DateTime @map("expires_at")
+  createdDate DateTime @default(now()) @map("created_date")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+model Clinic {
+  id        String @id @default(uuid()) @map("id") @db.Uuid
+  name      String @map("name")
+  latitude  Float  @map("latitude")
+  longitude Float  @map("longitude")
+  phone     String @unique @map("phone")
+
+  users        ClinicUser[]
+  appointments Appointment[]
+
+  doctorAvailabilities DoctorWeeklyAvailability[]
+
+  createdDate DateTime @default(now()) @map("created_date")
+  updatedDate DateTime @updatedAt @map("updated_date")
+
+  @@map("clinics")
+}
+
+model ClinicUser {
+  clinicId String @map("clinic_id") @db.Uuid
+  userId   String @map("user_id") @db.Uuid
+
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  assignedAt DateTime @default(now()) @map("assigned_at")
+
+  @@id([clinicId, userId])
+  @@index([userId])
+  @@index([clinicId])
+  @@map("clinic_users")
+}
+
+model Appointment {
+  id                 String   @id @default(uuid()) @map("id") @db.Uuid
+  appointmentDate    DateTime @map("appointment_date")
+  startTime          String   @map("start_time")
+  endTime            String   @map("end_time")
+  patientFirstName   String   @map("patient_first_name")
+  patientLastName    String   @map("patient_last_name")
+  patientPhoneNumber String   @map("patient_phone_number")
+  doctorId           String   @map("doctor_id") @db.Uuid
+  clinicId           String   @map("clinic_id") @db.Uuid
+
+  status        AppointmentStatus @default(PENDING) @map("status")
+  note          String?           @map("note")
+  remindersSent String[]          @default([]) @map("reminders_sent")
+
+  createdDate DateTime @default(now()) @map("created_date")
+  updatedDate DateTime @updatedAt @map("updated_date")
+
+  doctors User   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  clinics Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  treatments Treatment[]
+
+  @@index([doctorId], name: "idx_appointment_doctor_id")
+  @@index([clinicId], name: "idx_appointment_clinic_id")
+  @@map("appointments")
+}
+
+model DoctorWeeklyAvailability {
+  id                 String @id @default(uuid()) @db.Uuid
+  doctorId           String @map("doctor_id") @db.Uuid
+  clinicId           String @map("clinic_id") @db.Uuid
+  weeklyAvailability Json   @map("weekly_availability")
+
+  doctor User   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  createdDate DateTime @default(now()) @map("created_date")
+  updatedDate DateTime @updatedAt @map("updated_date")
+
+  @@unique([doctorId, clinicId])
+  @@map("doctor_weekly_availability")
+}
+
+model Procedure {
+  id         Int         @id @default(autoincrement())
+  name       String      @unique @map("name")
+  treatments Treatment[]
+
+  createdDate DateTime @default(now()) @map("created_date")
+  updatedDate DateTime @updatedAt @map("updated_date")
+
+  @@map("procedures")
+}
+
+model TelegramBot {
+id          String    @id @default(uuid()) @db.Uuid
+phoneNumber String    @unique @map("phone_number")
+chatId      String?   @map("chat_id")
+
+@@map("telegram_bot")
+}
+
+model Treatment {
+  id            String @id @default(uuid()) @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  procedureId   Int    @map("procedure_id")
+  toothNumber   Int    @map("tooth_number")
+
+  createdDate DateTime @default(now()) @map("created_date")
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  procedure   Procedure   @relation(fields: [procedureId], references: [id])
+
+  @@index([appointmentId])
+  @@index([procedureId])
+  @@map("treatments")
+}
+
+model Patient {
+  id          String @id @default(uuid()) @db.Uuid
+  firstName   String?   @map("first_name")
+  lastName    String?  @map("last_name")
+  phoneNumber String   @unique @map("phone_number")
+
+  @@map("patients")
+}

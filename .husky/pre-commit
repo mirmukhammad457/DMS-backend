@@ -1,0 +1,1 @@
+cd dms-backend && npx lint-staged && npm run test:precommit
